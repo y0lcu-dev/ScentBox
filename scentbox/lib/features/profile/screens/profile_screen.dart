@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
@@ -131,7 +132,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody>
           children: [
             _LogGrid(userId: widget.profile.id, statusFilter: null, excludeWishlist: true),
             _ReviewList(userId: widget.profile.id),
-            _ListsGrid(userId: widget.profile.id),
+            _ListsGrid(userId: widget.profile.id, isOwn: _isOwn),
             _LogGrid(userId: widget.profile.id, statusFilter: LogStatus.wishlist, excludeWishlist: false),
           ],
         ),
@@ -192,8 +193,46 @@ class _ProfileHeader extends ConsumerWidget {
             const SizedBox(height: 4),
             Text(profile.bio!, style: AppTextStyles.bodySmall),
           ],
+          if (profile.contactEmail != null &&
+              profile.contactEmail!.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            GestureDetector(
+              onTap: () => launchUrl(
+                Uri(scheme: 'mailto', path: profile.contactEmail!),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.mail_outline_rounded,
+                      size: 14, color: AppColors.secondary),
+                  const SizedBox(width: 5),
+                  Text(
+                    profile.contactEmail!,
+                    style: AppTextStyles.labelSmall.copyWith(
+                      color: AppColors.secondary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
-          if (!isOwn) _FollowButton(targetUserId: profile.id),
+          if (!isOwn)
+            _FollowButton(targetUserId: profile.id)
+          else
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => context.push('/profile/edit'),
+                icon: const Icon(Icons.edit_rounded, size: 16),
+                label: const Text('Profili Düzenle'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.textPrimary,
+                  side: const BorderSide(color: AppColors.border),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -328,17 +367,20 @@ class _LogThumbnail extends StatelessWidget {
                     errorWidget: (_, __, ___) => _placeholder(),
                   )
                 : _placeholder(),
-            // Status dot
+            // Status dot — green=owned, blue=tried, purple=sampled, pink=wishlist
             Positioned(
-              top: 5,
-              left: 5,
+              top: 6,
+              left: 6,
               child: Container(
-                width: 8,
-                height: 8,
+                width: 16,
+                height: 16,
                 decoration: BoxDecoration(
                   color: _statusColor(log.status),
                   shape: BoxShape.circle,
-                  boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 2)],
+                  border: Border.all(color: Colors.white, width: 2),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black38, blurRadius: 3),
+                  ],
                 ),
               ),
             ),
@@ -513,7 +555,26 @@ class _ReviewCard extends StatelessWidget {
 
 class _ListsGrid extends ConsumerWidget {
   final String userId;
-  const _ListsGrid({required this.userId});
+  final bool isOwn;
+  const _ListsGrid({required this.userId, required this.isOwn});
+
+  Future<void> _createList(BuildContext context, WidgetRef ref) async {
+    final title = await showDialog<String>(
+      context: context,
+      builder: (_) => const _NewListDialog(),
+    );
+    if (title == null || title.isEmpty) return;
+    try {
+      await ref.read(userListsRepositoryProvider).createList(title: title);
+      ref.invalidate(userListsProvider(userId));
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Liste oluşturulamadı: $e')),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -524,18 +585,102 @@ class _ListsGrid extends ConsumerWidget {
       error: (_, __) => const Center(child: Text('Yüklenemedi')),
       data: (lists) {
         if (lists.isEmpty) {
-          return const EmptyState(
-            icon: Icons.list_alt_outlined,
-            message: 'Henüz liste oluşturulmamış',
+          return Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.list_alt_outlined,
+                    size: 56, color: AppColors.textSecondary),
+                const SizedBox(height: 12),
+                Text(
+                  isOwn
+                      ? 'Henüz liste oluşturmadın'
+                      : 'Henüz liste oluşturulmamış',
+                  style: AppTextStyles.bodyMedium,
+                ),
+                if (isOwn) ...[
+                  const SizedBox(height: 16),
+                  ElevatedButton.icon(
+                    onPressed: () => _createList(context, ref),
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('İlk Listeni Oluştur'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.secondary,
+                      foregroundColor: Colors.white,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           );
         }
         return ListView.separated(
           padding: const EdgeInsets.all(16),
-          itemCount: lists.length,
+          itemCount: lists.length + (isOwn ? 1 : 0),
           separatorBuilder: (_, __) => const SizedBox(height: 12),
-          itemBuilder: (_, i) => _ListCard(list: lists[i]),
+          itemBuilder: (_, i) {
+            if (isOwn && i == 0) {
+              return OutlinedButton.icon(
+                onPressed: () => _createList(context, ref),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Yeni Liste Oluştur'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.secondary,
+                  side: const BorderSide(color: AppColors.secondary),
+                  minimumSize: const Size.fromHeight(48),
+                ),
+              );
+            }
+            return _ListCard(list: lists[isOwn ? i - 1 : i]);
+          },
         );
       },
+    );
+  }
+}
+
+class _NewListDialog extends StatefulWidget {
+  const _NewListDialog();
+
+  @override
+  State<_NewListDialog> createState() => _NewListDialogState();
+}
+
+class _NewListDialogState extends State<_NewListDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() => Navigator.pop(context, _controller.text.trim());
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Yeni Liste'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: 60,
+        decoration: const InputDecoration(
+          hintText: 'Liste adı (ör. "Yaz parfümleri")',
+          counterText: '',
+        ),
+        onSubmitted: (_) => _submit(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('İptal'),
+        ),
+        TextButton(
+          onPressed: _submit,
+          child: const Text('Oluştur'),
+        ),
+      ],
     );
   }
 }
@@ -546,43 +691,49 @@ class _ListCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardTheme.color,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(10),
+    return InkWell(
+      onTap: () => context.push('/list/${list.slug}'),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardTheme.color,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(Icons.list_alt_outlined,
+                  color: AppColors.primary, size: 24),
             ),
-            child: const Icon(Icons.list_alt_outlined,
-                color: AppColors.primary, size: 24),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(list.title, style: AppTextStyles.labelLarge),
-                const SizedBox(height: 2),
-                Text(
-                  '${list.perfumeCount} parfüm${list.isRanked ? ' • Sıralı' : ''}',
-                  style: AppTextStyles.labelSmall,
-                ),
-              ],
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(list.title, style: AppTextStyles.labelLarge),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${list.perfumeCount} parfüm${list.isRanked ? ' • Sıralı' : ''}',
+                    style: AppTextStyles.labelSmall,
+                  ),
+                ],
+              ),
             ),
-          ),
-          if (!list.isPublic)
-            const Icon(Icons.lock_outline_rounded,
-                size: 16, color: AppColors.textSecondary),
-        ],
+            if (!list.isPublic)
+              const Icon(Icons.lock_outline_rounded,
+                  size: 16, color: AppColors.textSecondary),
+            const Icon(Icons.chevron_right_rounded,
+                color: AppColors.textSecondary),
+          ],
+        ),
       ),
     );
   }

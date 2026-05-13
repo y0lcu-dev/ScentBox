@@ -22,6 +22,23 @@ class AuthService {
   Future<void> sendPasswordResetEmail(String email) =>
       _client.auth.resetPasswordForEmail(email);
 
+  /// Verifies the 6-digit OTP the user received via password-reset email
+  /// and opens a recovery session.
+  Future<AuthResponse> verifyPasswordResetOtp({
+    required String email,
+    required String token,
+  }) =>
+      _client.auth.verifyOTP(
+        email: email,
+        token: token,
+        type: OtpType.recovery,
+      );
+
+  /// Updates the password of the currently authenticated user
+  /// (used inside the recovery session opened by [verifyPasswordResetOtp]).
+  Future<UserResponse> updatePassword(String newPassword) =>
+      _client.auth.updateUser(UserAttributes(password: newPassword));
+
   // ─── Google ─────────────────────────────────────────────────────────────────
 
   Future<AuthResponse> signInWithGoogle() async {

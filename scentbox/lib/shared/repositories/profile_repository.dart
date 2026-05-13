@@ -58,6 +58,12 @@ class ProfileRepository {
       'follower_id': uid,
       'following_id': targetUserId,
     });
+
+    await _client.from('activities').insert({
+      'user_id': uid,
+      'activity_type': 'follow',
+      'target_user_id': targetUserId,
+    });
   }
 
   Future<void> unfollow(String targetUserId) async {
@@ -93,5 +99,54 @@ class ProfileRepository {
         .limit(20);
 
     return response.map((e) => ProfileModel.fromJson(e)).toList();
+  }
+
+  // ─── Update profile ──────────────────────────────────────────────────────
+
+  /// Updates the current user's profile. Pass null to leave a field unchanged.
+  /// Pass '' (empty string) to clear bio or contactEmail.
+  Future<void> updateProfile({
+    String? displayName,
+    String? bio,
+    String? avatarUrl,
+    String? contactEmail,
+  }) async {
+    final uid = _currentUserId;
+    if (uid == null) return;
+
+    final payload = <String, dynamic>{
+      'updated_at': DateTime.now().toIso8601String(),
+    };
+    if (displayName != null) payload['display_name'] = displayName.trim();
+    if (bio != null) payload['bio'] = bio.trim().isEmpty ? null : bio.trim();
+    if (avatarUrl != null) payload['avatar_url'] = avatarUrl;
+    if (contactEmail != null) {
+      payload['contact_email'] =
+          contactEmail.trim().isEmpty ? null : contactEmail.trim();
+    }
+
+    await _client.from('profiles').update(payload).eq('id', uid);
+  }
+
+  /// Checks whether a username is already taken (case-insensitive),
+  /// excluding the current user.
+  Future<bool> isUsernameTaken(String username) async {
+    final uid = _currentUserId;
+    var query = _client
+        .from('profiles')
+        .select('id')
+        .ilike('username', username.trim());
+    if (uid != null) query = query.neq('id', uid);
+    final response = await query.maybeSingle();
+    return response != null;
+  }
+
+  Future<void> updateUsername(String username) async {
+    final uid = _currentUserId;
+    if (uid == null) return;
+    await _client
+        .from('profiles')
+        .update({'username': username.trim().toLowerCase()})
+        .eq('id', uid);
   }
 }

@@ -5,6 +5,7 @@ import '../../../shared/models/user_list_model.dart';
 import '../../../shared/repositories/profile_repository.dart';
 import '../../../shared/repositories/review_repository.dart';
 import '../../../shared/repositories/user_lists_repository.dart';
+import '../../activity/providers/activity_provider.dart';
 
 final profileRepositoryProvider =
     Provider<ProfileRepository>((_) => ProfileRepository());
@@ -68,6 +69,7 @@ class FollowNotifier extends StateNotifier<AsyncValue<bool>> {
       }
       _ref.invalidate(profileByUsernameProvider);
       _ref.invalidate(currentProfileProvider);
+      _ref.invalidate(activityFeedProvider);
     } catch (_) {
       state = AsyncValue.data(current); // revert
     }

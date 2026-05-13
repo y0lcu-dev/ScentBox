@@ -11,8 +11,15 @@ final authStateProvider = StreamProvider<User?>((ref) {
 });
 
 /// True when a user is signed in.
+///
+/// Reads the synchronous cached session directly, so a freshly-launched app
+/// with a persisted session is immediately recognized as authenticated —
+/// the welcome screen no longer flashes between launch and the first
+/// auth-state stream emission.
 final isAuthenticatedProvider = Provider<bool>((ref) {
-  return ref.watch(authStateProvider).valueOrNull != null;
+  // Watch the stream so this provider rebuilds when sign-in/out happens.
+  ref.watch(authStateProvider);
+  return SupabaseService.client.auth.currentSession != null;
 });
 
 // ─── Sign Up ──────────────────────────────────────────────────────────────────

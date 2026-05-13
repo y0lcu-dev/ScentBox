@@ -4,6 +4,7 @@ class ProfileModel {
   final String? displayName;
   final String? bio;
   final String? avatarUrl;
+  final String? contactEmail;
 
   final int logCount;
   final int reviewCount;
@@ -17,6 +18,7 @@ class ProfileModel {
     this.displayName,
     this.bio,
     this.avatarUrl,
+    this.contactEmail,
     this.logCount = 0,
     this.reviewCount = 0,
     this.listCount = 0,
@@ -30,6 +32,7 @@ class ProfileModel {
         displayName: json['display_name'] as String?,
         bio: json['bio'] as String?,
         avatarUrl: json['avatar_url'] as String?,
+        contactEmail: json['contact_email'] as String?,
         logCount: (json['log_count'] as int?) ?? 0,
         reviewCount: (json['review_count'] as int?) ?? 0,
         listCount: (json['list_count'] as int?) ?? 0,

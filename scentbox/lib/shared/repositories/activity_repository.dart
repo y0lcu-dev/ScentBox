@@ -15,7 +15,8 @@ class ActivityRepository {
         .select('''
           id, user_id, activity_type, perfume_id, review_id, list_id,
           target_user_id, created_at,
-          profiles!activities_user_id_fkey(id, username, display_name, avatar_url),
+          profiles:profiles!activities_user_id_fkey(id, username, display_name, avatar_url),
+          target_profiles:profiles!activities_target_user_id_fkey(id, username, display_name, avatar_url),
           perfumes(id, name, slug, thumbnail_url, brand_id,
             brands(id, name, slug, country, logo_url)),
           reviews(id, body, rating),
@@ -27,8 +28,6 @@ class ActivityRepository {
 
     return response.map((e) {
       final map = Map<String, dynamic>.from(e);
-      // Rename Supabase FK alias to expected key
-      map['profiles'] = map['profiles!activities_user_id_fkey'];
       // Truncate review body to snippet
       final review = map['reviews'] as Map<String, dynamic>?;
       if (review != null) {

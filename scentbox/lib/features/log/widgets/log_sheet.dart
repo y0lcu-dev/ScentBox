@@ -5,6 +5,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../shared/models/log_model.dart';
 import '../../../shared/models/perfume_model.dart';
+import '../../perfume_detail/providers/perfume_detail_provider.dart';
 import '../providers/log_provider.dart';
 
 /// Call this to open the log sheet for a given perfume.
@@ -19,8 +20,10 @@ Future<void> showLogSheet(
     backgroundColor: Colors.transparent,
     builder: (_) => _LogSheet(perfume: perfume),
   );
-  // Refresh the log after sheet closes
+  // Refresh the log + perfume aggregate stats after sheet closes
   ref.invalidate(userLogProvider(perfume.id));
+  ref.invalidate(perfumeAggregateStatsProvider(perfume.id));
+  ref.invalidate(perfumeDetailProvider(perfume.slug));
 }
 
 class _LogSheet extends ConsumerStatefulWidget {
